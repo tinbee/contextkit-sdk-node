@@ -1,0 +1,75 @@
+# Copied by ci-toolkit: edit there, not here.
+# Fails a pull request that carries commits belonging to another open pull request
+# against main. A stacked pull request that targets the branch below it passes. For a
+# deliberate overlap, add the `stacked-pr` label (create it by hand).
+name: PR scope guard
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  scope:
+    # The required check in repos.yml carries this name.
+    name: pr-scope-guard
+    runs-on: ${{ vars.CI_RUNS_ON || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    # A superseded run tells you nothing: the next push re-evaluates the same
+    # question against the same set of open PRs.
+    concurrency:
+      group: pr-scope-guard-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      - name: No commits shared with another open PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          BASE: main
+          ESCAPE: stacked-pr
+        run: |
+          set -euo pipefail
+
+          if printf '%s' "$LABELS" | jq -e --arg l "$ESCAPE" 'index($l)' >/dev/null; then
+            echo "::notice::'${ESCAPE}' label present — overlap with another open PR is intentional here."
+            exit 0
+          fi
+
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          gh api --paginate "repos/$REPO/pulls/$PR/commits" --jq '.[].sha' | sort -u > "$work/mine.txt"
+          echo "This PR adds $(wc -l < "$work/mine.txt") commit(s)."
+
+          FAILED=0
+          # Every OTHER open PR targeting main.
+          gh api --paginate -X GET "repos/$REPO/pulls" -f state=open -f base="$BASE" \
+            --jq ".[] | select(.number != $PR) | .number" > "$work/pulls.txt"
+          while IFS= read -r other; do
+            gh api --paginate "repos/$REPO/pulls/$other/commits" --jq '.[].sha' | sort -u > "$work/other.txt"
+            SHARED=$(comm -12 "$work/mine.txt" "$work/other.txt")
+            if [ -n "$SHARED" ]; then
+              FAILED=1
+              COUNT=$(printf '%s\n' "$SHARED" | grep -c . || true)
+              echo "::error::This PR shares $COUNT commit(s) with open PR #$other. Merging it would land that PR's still-under-review work on main."
+              printf '%s\n' "$SHARED" | while read -r sha; do
+                [ -n "$sha" ] && echo "  ${sha:0:9}  $(gh api "repos/$REPO/commits/$sha" --jq '.commit.message' | head -1)"
+              done
+              echo "  Fix: rebase this branch onto origin/main so it carries only its own commits"
+              echo "       (git rebase --onto origin/main <last-shared-commit> $GITHUB_HEAD_REF),"
+              echo "       or add the '${ESCAPE}' label if the overlap is deliberate."
+            fi
+          done < "$work/pulls.txt"
+
+          if [ "$FAILED" -ne 0 ]; then
+            exit 1
+          fi
+          echo "No overlap with any other open PR."
