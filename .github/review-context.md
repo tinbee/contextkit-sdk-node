@@ -1,0 +1,1 @@
+The ContextKit Node SDK: a published TypeScript package (tsup build, jest tests). Its public API and wire behaviour are a contract with consumers, so a breaking change to an export, a type or a request shape deserves the closest reading.

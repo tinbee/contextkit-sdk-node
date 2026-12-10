@@ -1,7 +1,7 @@
 {
   "name": "@tinbee/contextkit-sdk",
   "version": "0.4.0",
-  "description": "Node.js SDK for ContextKit \u2014 ask scoped questions about a user's location without holding their coordinates.",
+  "description": "Node.js SDK for ContextKit — ask scoped questions about a user's location without holding their coordinates.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -52,7 +52,6 @@
     "test": "jest",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "local-ci": "bash scripts/local-ci.sh",
     "prepare": "husky",
     "prepublishOnly": "pnpm typecheck && pnpm test && pnpm build"
   },

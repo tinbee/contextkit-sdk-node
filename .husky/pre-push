@@ -1,12 +1,7 @@
 #!/bin/sh
-# local-ci: refuse a push whose commit has not passed `pnpm local-ci` (or been accepted).
-# GitHub CI still runs on the push; this keeps the review rounds before it.
-# Bypass: git push --no-verify.
-h="$(git rev-parse --show-toplevel)/scripts/local-ci.sh"
-if [ ! -f "$h" ]; then
-  echo "local-ci: this branch has no scripts/local-ci.sh, so the push is not checked" >&2
-  exit 0
+# Copied by ci-toolkit: edit there, not here. Bypass: git push --no-verify.
+tool="${CI_TOOLKIT:-$HOME/workspace/tinbee/ci-toolkit}/local-ci/verify.sh"
+if [ -f "$tool" ]; then
+  exec bash "$tool" pre-push "$@"
 fi
-# By bash, not by the file's mode: a copy that lost its executable bit must not switch the
-# check off.
-exec bash "$h" pre-push "$@"
+echo "ci-toolkit not found: this push is NOT checked." >&2
