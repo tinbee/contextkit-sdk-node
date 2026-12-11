@@ -1,0 +1,13 @@
+# Copied by ci-toolkit: edit there, not here.
+# Security updates only. A limit of 0 turns the routine version PRs off; the group puts every
+# security fix in an ecosystem into one PR, so one run of CI covers them.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories: ["/"]
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 0
+    groups:
+      security:
+        applies-to: security-updates
+        patterns: ["*"]
