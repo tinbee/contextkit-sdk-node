@@ -1,0 +1,49 @@
+# Copied by ci-toolkit: edit there, not here.
+# The small checks every pull request gets, as steps of one job, so they share one machine and
+# one required check, `pr-checks`. Each step runs even when one before it failed, and any
+# failure fails the job. Each has its script in ci/, which says what it checks.
+name: PR checks
+
+on:
+  pull_request:
+    # A label is what lets a deliberate overlap past pr-scope-guard. Every step runs again on a
+    # label change: this run replaces the last one, so a step it skipped would count as passed.
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  pr-checks:
+    # The required check in repos.yml carries this name.
+    name: pr-checks
+    runs-on: ${{ vars.CI_RUNS_ON || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
+    concurrency:
+      group: pr-checks-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0 # secret-scan reads every new commit
+          persist-credentials: false
+      - name: pr-scope-guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: bash ci/pr-scope-guard.sh
+      - name: secret-scan
+        if: ${{ !cancelled() }}
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: bash ci/secret-scan.sh "$BASE" "$HEAD"
+      - name: invisible-chars
+        if: ${{ !cancelled() }}
+        run: python3 ci/invisible-chars.py
